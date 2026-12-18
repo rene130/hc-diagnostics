@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#0b0f0c">
+<title>Duelo AR</title>
+<link href="https://fonts.googleapis.com/css2?family=Black+Ops+One&family=Rajdhani:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{--g:#7CFF4F;--r:#ff3b3b;--y:#ffd23b;--bg:#0b0f0c;--ink:#eaf5e6}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:600 17px/1.4 Rajdhani,system-ui,sans-serif;overflow:hidden;touch-action:manipulation}
+h1{font:400 44px/1 'Black Ops One',sans-serif;margin:0 0 6px;color:var(--g);letter-spacing:1px}
+button,input{font:700 18px Rajdhani,sans-serif;border-radius:12px;border:0;min-height:50px}
+button{background:var(--g);color:#0b0f0c;padding:0 18px;cursor:pointer}
+button.alt{background:#1d2a1f;color:var(--ink);border:1px solid #2f4632}
+input{background:#121a14;color:var(--ink);border:1px solid #2f4632;padding:0 14px;width:100%;text-transform:uppercase}
+.screen{position:fixed;inset:0;display:none}
+.on{display:flex}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+#menu{flex-direction:column;justify-content:center;padding:24px max(24px,env(safe-area-inset-left));gap:14px;max-width:480px;margin:auto;background:radial-gradient(circle at 50% 30%,#18301b 0,var(--bg) 70%)}
+#menu .row{display:flex;gap:10px}#menu .row>*{flex:1}
+#menu p{margin:0;color:#9fb79a}
+#msg{min-height:24px;color:var(--y)}
+.small{font-size:14px;color:#7d9478}
+</style>
+<section id="menu" class="screen on">
+  <h1>DUELO AR</h1>
+  <p>Apunta con la cámara a tu rival y dispara. Cabeza quita 25, cuerpo 10. Gana quien deje al otro en cero.</p>
+  <input id="nombre" placeholder="Tu nombre" maxlength="12" autocomplete="off">
+  <button id="crear">Crear sala</button>
+  <div class="row"><input id="codigo" placeholder="Código" maxlength="4" autocomplete="off" inputmode="text"><button id="unirse" class="alt">Unirse</button></div>
+  <button id="solo" class="alt">Práctica (sin rival)</button>
+  <div id="msg"></div>
+  <p class="small">Los dos celulares necesitan internet. Uno crea la sala y el otro escribe el código.</p>
+</section>
+
+<style>
+#juego{background:#000}
+#cam{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#cajas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#tinte{position:absolute;inset:0;pointer-events:none;background:radial-gradient(circle,transparent 45%,rgba(0,0,0,.55));}
+#dano{position:absolute;inset:0;pointer-events:none;background:radial-gradient(circle,transparent 30%,rgba(255,0,0,.75));opacity:0;transition:opacity .45s}
+#flash{position:absolute;left:50%;top:50%;width:160px;height:160px;margin:-80px;border-radius:50%;background:radial-gradient(circle,#fff7c0 0,#ffb800 35%,transparent 70%);opacity:0;pointer-events:none}
+#mira{position:absolute;left:50%;top:50%;width:70px;height:70px;margin:-35px;pointer-events:none;transition:transform .08s}
+#mira.hit{transform:scale(1.35)}
+#hitmark{position:absolute;left:50%;top:50%;width:46px;height:46px;margin:-23px;opacity:0;pointer-events:none}
+#pop{position:absolute;left:50%;top:38%;transform:translateX(-50%);font:400 30px 'Black Ops One';color:var(--y);text-shadow:0 2px 8px #000;opacity:0;pointer-events:none;white-space:nowrap}
+.hud{position:absolute;left:0;right:0;top:0;padding:max(10px,env(safe-area-inset-top)) 14px 0;display:flex;gap:12px;pointer-events:none}
+.bar{flex:1;background:rgba(0,0,0,.55);border-radius:10px;padding:6px 10px}
+.bar b{display:flex;justify-content:space-between;font-size:15px}
+.bar i{display:block;height:9px;border-radius:5px;background:#333;margin-top:4px;overflow:hidden}
+.bar i u{display:block;height:100%;width:100%;background:var(--g);transition:width .25s}
+#barR i u{background:var(--r)}
+#estado{position:absolute;top:calc(max(10px,env(safe-area-inset-top)) + 64px);left:0;right:0;text-align:center;font-size:15px;color:#cfe;text-shadow:0 1px 4px #000;pointer-events:none}
+.ctrl{position:absolute;bottom:max(18px,env(safe-area-inset-bottom));display:flex;gap:12px;align-items:flex-end}
+#izq{left:16px}#der{right:16px}
+#fuego{width:104px;height:104px;border-radius:50%;background:rgba(255,59,59,.85);color:#fff;font:400 18px 'Black Ops One';border:3px solid #fff3}
+#fuego:active{transform:scale(.94)}
+#recarga,#salir,#verbtn{background:rgba(0,0,0,.6);color:#fff;border:1px solid #fff3;min-height:48px;padding:0 14px}
+#balas{font:400 26px 'Black Ops One';text-shadow:0 2px 6px #000;padding-bottom:6px}
+#cargando{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;background:rgba(0,0,0,.75);gap:8px;text-align:center;padding:20px}
+#fin{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;gap:16px;background:rgba(0,0,0,.8);text-align:center}
+#fin h2{font:400 46px 'Black Ops One';margin:0}
+</style>
+<section id="juego" class="screen">
+  <video id="cam" playsinline muted autoplay></video>
+  <canvas id="cajas"></canvas>
+  <div id="tinte"></div>
+  <div id="dano"></div>
+  <div id="flash"></div>
+  <svg id="mira" viewBox="0 0 70 70" fill="none" stroke="#7CFF4F" stroke-width="2.5"><circle cx="35" cy="35" r="18"/><path d="M35 4v14M35 52v14M4 35h14M52 35h14"/><circle cx="35" cy="35" r="2" fill="#7CFF4F"/></svg>
+  <svg id="hitmark" viewBox="0 0 46 46" stroke="#fff" stroke-width="4" stroke-linecap="round"><path d="M4 4l11 11M42 4L31 15M4 42l11-11M42 42L31 31"/></svg>
+  <div id="pop"></div>
+  <div class="hud">
+    <div class="bar" id="barY"><b><span id="nomY">Tú</span><span id="hpY">100</span></b><i><u id="uY"></u></i></div>
+    <div class="bar" id="barR"><b><span id="nomR">Rival</span><span id="hpR">100</span></b><i><u id="uR"></u></i></div>
+  </div>
+  <div id="estado"></div>
+  <div class="ctrl" id="izq"><button id="salir">Salir</button><button id="verbtn">Ver IA</button></div>
+  <div class="ctrl" id="der"><div id="balas">12</div><button id="recarga">Recargar</button><button id="fuego">FUEGO</button></div>
+  <div id="cargando"><h1 style="font-size:30px">Cargando mira…</h1><div id="carTxt">Activando cámara</div></div>
+  <div id="fin"><h2 id="finTit"></h2><div id="marcador"></div><button id="revancha">Revancha</button><button id="finSalir" class="alt">Salir</button></div>
+</section>
+
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js"></script>
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script>
+{
+const $=id=>document.getElementById(id);
+const MAX=100,CARGADOR=12,DANO_CUERPO=10,DANO_CABEZA=25;
+let modelo=null,dets=[],ver=false,peer=null,con=null,solo=false;
+let hp=MAX,hpR=MAX,balas=CARGADOR,recargando=false,vivo=true,ganadas=0,perdidas=0,miNombre='Tú',rivNombre='Rival',aciertos=0;
+const video=$('cam'),cv=$('cajas'),cx=cv.getContext('2d');
+
+// ---------- sonido ----------
+let ac=null;
+function audio(){if(!ac){try{ac=new (window.AudioContext||window.webkitAudioContext)()}catch(e){}}if(ac&&ac.state==='suspended')ac.resume()}
+function ruido(dur,vol,frec,tipo){if(!ac)return;const n=ac.sampleRate*dur,b=ac.createBuffer(1,n,ac.sampleRate),d=b.getChannelData(0);for(let i=0;i<n;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/n,3);const s=ac.createBufferSource();s.buffer=b;const f=ac.createBiquadFilter();f.type=tipo||'lowpass';f.frequency.value=frec;const g=ac.createGain();g.gain.value=vol;s.connect(f).connect(g).connect(ac.destination);s.start()}
+function tono(fr,dur,vol,tipo){if(!ac)return;const o=ac.createOscillator(),g=ac.createGain();o.type=tipo||'square';o.frequency.value=fr;g.gain.setValueAtTime(vol,ac.currentTime);g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+dur);o.connect(g).connect(ac.destination);o.start();o.stop(ac.currentTime+dur)}
+const sDisparo=()=>{ruido(.25,.9,2500);tono(90,.12,.4,'sine')};
+const sVacio=()=>tono(1400,.04,.15);
+const sRecarga=()=>{tono(600,.05,.2);setTimeout(()=>tono(900,.06,.2),350)};
+const sAcierto=c=>{tono(c?1800:1300,.08,.25,'triangle');if(c)setTimeout(()=>tono(2400,.1,.25,'triangle'),70)};
+const sDolor=()=>{ruido(.3,.8,400);tono(70,.25,.5,'sine')};
+const vibrar=ms=>{try{navigator.vibrate&&navigator.vibrate(ms)}catch(e){}};
+
+// ---------- menú / red ----------
+function aviso(t){$('msg').textContent=t}
+function nombre(){miNombre=($('nombre').value.trim()||'Tú').slice(0,12);try{localStorage.setItem('dueloNombre',miNombre)}catch(e){}}
+try{$('nombre').value=localStorage.getItem('dueloNombre')||''}catch(e){}
+const pid=c=>'dueloar-hc-'+c.toLowerCase();
+function codigoNuevo(){const L='ABCDEFGHJKMNPQRSTUVWXYZ';let s='';for(let i=0;i<4;i++)s+=L[Math.floor(Math.random()*L.length)];return s}
+
+$('crear').onclick=()=>{audio();nombre();solo=false;const cod=codigoNuevo();aviso('Creando sala…');
+  peer=new Peer(pid(cod));
+  peer.on('open',()=>{aviso('');entrar();estado('Sala '+cod+' · esperando a tu rival…');$('nomR').textContent='Código: '+cod});
+  peer.on('connection',c=>{if(con&&con.open){c.close();return}enlazar(c)});
+  peer.on('error',e=>{if(e.type==='unavailable-id'){peer.destroy();$('crear').onclick()}else aviso('Error de conexión: '+e.type)});
+};
+$('unirse').onclick=()=>{audio();nombre();solo=false;const cod=$('codigo').value.trim().toUpperCase();if(cod.length!==4){aviso('Escribe el código de 4 letras');return}aviso('Conectando…');
+  peer=new Peer();
+  peer.on('open',()=>{const c=peer.connect(pid(cod),{reliable:true});enlazar(c);setTimeout(()=>{if(!con||!con.open)aviso('No encontré la sala '+cod+'. Revisa el código.')},8000)});
+  peer.on('error',e=>aviso(e.type==='peer-unavailable'?'No existe la sala '+cod:'Error de conexión: '+e.type));
+};
+$('solo').onclick=()=>{audio();nombre();solo=true;entrar();$('nomR').textContent='Aciertos';$('hpR').textContent='0';$('uR').style.width='0%';estado('Modo práctica: apúntale a cualquier persona')};
+
+function enlazar(c){
+  c.on('open',()=>{con=c;aviso('');if(!$('juego').classList.contains('on'))entrar();enviar({t:'hola',n:miNombre});reinicio();estado('¡Rival conectado! A pelear')});
+  c.on('data',recibir);
+  c.on('close',()=>{con=null;estado('Tu rival se desconectó')});
+}
+function enviar(o){if(con&&con.open)con.send(o)}
+function recibir(m){
+  if(!m||typeof m!=='object')return;
+  if(m.t==='hola'){rivNombre=String(m.n||'Rival').slice(0,12);$('nomR').textContent=rivNombre}
+  else if(m.t==='hit'&&vivo){const d=m.c?DANO_CABEZA:DANO_CUERPO;hp=Math.max(0,hp-d);sDolor();vibrar(m.c?[80,40,120]:120);golpe();pintar();enviar({t:'hp',v:hp});
+    if(hp<=0){vivo=false;perdidas++;enviar({t:'muerto'});final(false)}}
+  else if(m.t==='hp'){hpR=Math.max(0,+m.v||0);pintar()}
+  else if(m.t==='muerto'){hpR=0;pintar();if(vivo){ganadas++;final(true)}}
+  else if(m.t==='revancha'){reinicio()}
+}
+
+// ---------- juego ----------
+function estado(t){$('estado').textContent=t}
+function pintar(){$('hpY').textContent=hp;$('uY').style.width=hp+'%';$('uY').style.background=hp>50?'var(--g)':hp>25?'var(--y)':'var(--r)';
+  if(!solo){$('hpR').textContent=hpR;$('uR').style.width=hpR+'%'}$('balas').textContent=recargando?'…':balas}
+function reinicio(){hp=MAX;hpR=MAX;balas=CARGADOR;vivo=true;recargando=false;$('fin').style.display='none';pintar()}
+function final(gane){$('finTit').textContent=gane?'¡GANASTE!':'TE BAJARON';$('finTit').style.color=gane?'var(--g)':'var(--r)';
+  $('marcador').textContent=miNombre+' '+ganadas+' – '+perdidas+' '+rivNombre;$('fin').style.display='flex'}
+$('revancha').onclick=()=>{enviar({t:'revancha'});reinicio()};
+function salir(){try{con&&con.close();peer&&peer.destroy()}catch(e){}con=null;peer=null;const s=video.srcObject;s&&s.getTracks().forEach(t=>t.stop());video.srcObject=null;$('juego').classList.remove('on');$('menu').classList.add('on');ganadas=perdidas=aciertos=0;reinicio()}
+$('salir').onclick=salir;$('finSalir').onclick=salir;
+$('verbtn').onclick=()=>{ver=!ver;$('verbtn').textContent=ver?'Ocultar IA':'Ver IA';if(!ver)cx.clearRect(0,0,cv.width,cv.height)};
+
+async function entrar(){
+  $('menu').classList.remove('on');$('juego').classList.add('on');$('cargando').style.display='flex';reinicio();
+  try{
+    const s=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720}},audio:false});
+    video.srcObject=s;await video.play();
+  }catch(e){$('carTxt').textContent='No pude abrir la cámara. Dale permiso en Ajustes > Safari > Cámara y recarga.';return}
+  if(!modelo){$('carTxt').textContent='Cargando la IA que detecta personas (solo la primera vez tarda)…';
+    try{modelo=await cocoSsd.load({base:'lite_mobilenet_v2'})}catch(e){$('carTxt').textContent='No se pudo cargar la IA. Revisa tu conexión y recarga.';return}}
+  $('cargando').style.display='none';bucle();
+}
+
+// mapea caja del video (pixeles de la fuente) a la pantalla con object-fit:cover
+function aPantalla(b){const vw=video.videoWidth,vh=video.videoHeight,W=innerWidth,H=innerHeight,k=Math.max(W/vw,H/vh),ox=(W-vw*k)/2,oy=(H-vh*k)/2;return[b[0]*k+ox,b[1]*k+oy,b[2]*k,b[3]*k]}
+let corriendo=false;
+async function bucle(){if(corriendo)return;corriendo=true;
+  while($('juego').classList.contains('on')&&video.srcObject){
+    if(video.readyState>=2){try{dets=(await modelo.detect(video,6,.45)).filter(d=>d.class==='person')}catch(e){}
+      if(ver)dibujar()}
+    await new Promise(r=>requestAnimationFrame(r));
+  }corriendo=false}
+function dibujar(){const dpr=devicePixelRatio||1;cv.width=innerWidth*dpr;cv.height=innerHeight*dpr;cx.setTransform(dpr,0,0,dpr,0,0);cx.clearRect(0,0,innerWidth,innerHeight);
+  cx.lineWidth=2;cx.font='700 14px Rajdhani';
+  for(const d of dets){const[x,y,w,h]=aPantalla(d.bbox);cx.strokeStyle='#7CFF4F';cx.strokeRect(x,y,w,h);cx.strokeStyle='#ffd23b';cx.strokeRect(x+w*.2,y,w*.6,h*zonaCabeza(d));cx.fillStyle='#7CFF4F';cx.fillText('persona '+Math.round(d.score*100)+'%',x+4,y+16)}}
+// la cabeza es ~1/7 del cuerpo entero; si se ve solo medio cuerpo (alto/ancho bajo), la zona crece
+function zonaCabeza(d){const r=d.bbox[3]/d.bbox[2];return r>2.2?.16:r>1.5?.22:.3}
+
+function impacto(){const W=innerWidth/2,H=innerHeight/2;let mejor=null;
+  for(const d of dets){const[x,y,w,h]=aPantalla(d.bbox);if(W>=x&&W<=x+w&&H>=y&&H<=y+h){const cab=H<=y+h*zonaCabeza(d)&&W>=x+w*.2&&W<=x+w*.8;if(!mejor||cab)mejor={cab}}}
+  return mejor}
+
+function disparar(){audio();if(!vivo||!video.srcObject)return;
+  if(recargando)return;if(balas<=0){sVacio();estado('¡Sin balas! Recarga');return}
+  balas--;sDisparo();vibrar(30);anim($('flash'),[{opacity:1,transform:'scale(.6)'},{opacity:0,transform:'scale(1.3)'}],120);
+  anim($('juego'),[{transform:'translate(0,0)'},{transform:'translate(2px,-4px)'},{transform:'translate(0,0)'}],120);
+  const h=impacto();
+  if(h){sAcierto(h.cab);anim($('hitmark'),[{opacity:1,transform:'scale(1.3)'},{opacity:0,transform:'scale(1)'}],300);
+    $('mira').classList.add('hit');setTimeout(()=>$('mira').classList.remove('hit'),120);
+    popup(h.cab?'¡HEADSHOT! −'+DANO_CABEZA:'−'+DANO_CUERPO,h.cab);
+    if(solo){aciertos++;$('hpR').textContent=aciertos}else enviar({t:'hit',c:h.cab})}
+  if(balas===0)setTimeout(recargar,250);
+  pintar()}
+function recargar(){if(recargando||balas===CARGADOR||!vivo)return;recargando=true;sRecarga();pintar();estado('Recargando…');
+  setTimeout(()=>{balas=CARGADOR;recargando=false;pintar();estado('')},1500)}
+function golpe(){$('dano').style.transition='none';$('dano').style.opacity=1;requestAnimationFrame(()=>{$('dano').style.transition='opacity .6s';$('dano').style.opacity=0});
+  anim($('juego'),[{transform:'translate(0,0)'},{transform:'translate(-8px,5px)'},{transform:'translate(7px,-4px)'},{transform:'translate(0,0)'}],250)}
+function popup(t,c){const p=$('pop');p.textContent=t;p.style.color=c?'var(--r)':'var(--y)';anim(p,[{opacity:1,transform:'translate(-50%,0) scale(1.2)'},{opacity:0,transform:'translate(-50%,-40px) scale(1)'}],700)}
+function anim(el,k,ms){try{el.animate(k,{duration:ms,easing:'ease-out'})}catch(e){}}
+
+$('fuego').addEventListener('pointerdown',e=>{e.preventDefault();disparar()});
+$('recarga').onclick=recargar;
+// tocar la pantalla (fuera de botones) también dispara
+$('juego').addEventListener('pointerdown',e=>{if(e.target.closest('button,#fin'))return;disparar()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&ac)ac.suspend()});
+}
+</script>
+</body>
+</html>
