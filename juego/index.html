@@ -36,7 +36,8 @@ input{background:#121a14;color:var(--ink);border:1px solid #2f4632;padding:0 14p
   <input id="nombre" placeholder="Tu nombre" maxlength="12" autocomplete="off">
   <button id="crear">Crear sala</button>
   <div class="row"><input id="codigo" placeholder="Código" maxlength="4" autocomplete="off" inputmode="text"><button id="unirse" class="alt">Unirse</button></div>
-  <button id="solo" class="alt">Práctica (sin rival)</button>
+  <button id="campo" style="background:var(--y)">Campo de tiro</button>
+  <button id="solo" class="alt">Práctica con personas</button>
   <div id="msg"></div>
   <p class="small">Los dos celulares necesitan internet. Uno crea la sala y el otro escribe el código.</p>
 </section>
@@ -45,6 +46,8 @@ input{background:#121a14;color:var(--ink);border:1px solid #2f4632;padding:0 14p
 #juego{background:#000}
 #vista{position:absolute;inset:0;transform-origin:50% 50%;overflow:hidden}
 #cam{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#blancos{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;display:none}
+#centrar{display:none}
 #cajas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 #tinte{position:absolute;inset:0;pointer-events:none;background:radial-gradient(circle,transparent 45%,rgba(0,0,0,.55));}
 #dano{position:absolute;inset:0;pointer-events:none;background:radial-gradient(circle,transparent 30%,rgba(255,0,0,.75));opacity:0;transition:opacity .45s}
@@ -83,6 +86,7 @@ input{background:#121a14;color:var(--ink);border:1px solid #2f4632;padding:0 14p
 </style>
 <section id="juego" class="screen">
   <div id="vista"><video id="cam" playsinline muted autoplay></video></div>
+  <canvas id="blancos"></canvas>
   <canvas id="cajas"></canvas>
   <div id="tinte"></div>
   <div id="dano"></div>
@@ -98,7 +102,7 @@ input{background:#121a14;color:var(--ink);border:1px solid #2f4632;padding:0 14p
     <div class="bar" id="barR"><b><span id="nomR">Rival</span><span id="hpR">100</span></b><i><u id="uR"></u></i></div>
   </div>
   <div id="estado"></div>
-  <div class="ctrl" id="izq"><button id="salir">Salir</button><button id="verbtn">Ver IA</button></div>
+  <div class="ctrl" id="izq"><button id="salir">Salir</button><button id="verbtn">Ver IA</button><button id="centrar">Centrar</button></div>
   <div class="ctrl" id="der"><div id="balas">12</div><button id="recarga">Recargar</button><button id="fuego">FUEGO</button></div>
   <div id="cargando"><h1 style="font-size:30px">Cargando mira…</h1><div id="carTxt">Activando cámara</div></div>
   <div id="fin"><h2 id="finTit"></h2><div id="marcador"></div><button id="revancha">Revancha</button><button id="finSalir" class="alt">Salir</button></div>
@@ -113,7 +117,7 @@ input{background:#121a14;color:var(--ink);border:1px solid #2f4632;padding:0 14p
 const $=id=>document.getElementById(id);
 const MAX=100;
 let arma=ARMAS[0],ultimo=0,autoT=null;const cargas={};ARMAS.forEach(a=>cargas[a.id]=a.balas);
-let modelo=null,dets=[],ver=false,peer=null,con=null,solo=false;
+let modelo=null,dets=[],ver=false,peer=null,con=null,solo=false,campo=false;
 let hp=MAX,hpR=MAX,recargando=false,vivo=true,ganadas=0,perdidas=0,miNombre='Tú',rivNombre='Rival',aciertos=0;
 const video=$('cam'),cv=$('cajas'),cx=cv.getContext('2d');
 
@@ -137,18 +141,18 @@ try{$('nombre').value=localStorage.getItem('dueloNombre')||''}catch(e){}
 const pid=c=>'dueloar-hc-'+c.toLowerCase();
 function codigoNuevo(){const L='ABCDEFGHJKMNPQRSTUVWXYZ';let s='';for(let i=0;i<4;i++)s+=L[Math.floor(Math.random()*L.length)];return s}
 
-$('crear').onclick=()=>{audio();nombre();solo=false;const cod=codigoNuevo();aviso('Creando sala…');
+$('crear').onclick=()=>{audio();nombre();solo=false;campo=false;$('revancha').textContent='Revancha';const cod=codigoNuevo();aviso('Creando sala…');
   peer=new Peer(pid(cod));
   peer.on('open',()=>{aviso('');entrar();estado('Sala '+cod+' · esperando a tu rival…');$('nomR').textContent='Código: '+cod});
   peer.on('connection',c=>{if(con&&con.open){c.close();return}enlazar(c)});
   peer.on('error',e=>{if(e.type==='unavailable-id'){peer.destroy();$('crear').onclick()}else aviso('Error de conexión: '+e.type)});
 };
-$('unirse').onclick=()=>{audio();nombre();solo=false;const cod=$('codigo').value.trim().toUpperCase();if(cod.length!==4){aviso('Escribe el código de 4 letras');return}aviso('Conectando…');
+$('unirse').onclick=()=>{audio();nombre();solo=false;campo=false;$('revancha').textContent='Revancha';const cod=$('codigo').value.trim().toUpperCase();if(cod.length!==4){aviso('Escribe el código de 4 letras');return}aviso('Conectando…');
   peer=new Peer();
   peer.on('open',()=>{const c=peer.connect(pid(cod),{reliable:true});enlazar(c);setTimeout(()=>{if(!con||!con.open)aviso('No encontré la sala '+cod+'. Revisa el código.')},8000)});
   peer.on('error',e=>aviso(e.type==='peer-unavailable'?'No existe la sala '+cod:'Error de conexión: '+e.type));
 };
-$('solo').onclick=()=>{audio();nombre();solo=true;entrar();$('nomR').textContent='Aciertos';$('hpR').textContent='0';$('uR').style.width='0%';estado('Modo práctica: apúntale a cualquier persona')};
+$('solo').onclick=()=>{audio();nombre();solo=true;campo=false;$('revancha').textContent='Revancha';entrar();$('nomR').textContent='Aciertos';$('hpR').textContent='0';$('uR').style.width='0%';estado('Modo práctica: apúntale a cualquier persona')};
 
 function enlazar(c){
   c.on('open',()=>{con=c;aviso('');if(!$('juego').classList.contains('on'))entrar();enviar({t:'hola',n:miNombre});reinicio();estado('¡Rival conectado! A pelear')});
@@ -168,22 +172,116 @@ function recibir(m){
 
 // ---------- juego ----------
 function estado(t){$('estado').textContent=t}
-function pintar(){$('hpY').textContent=hp;$('uY').style.width=hp+'%';$('uY').style.background=hp>50?'var(--g)':hp>25?'var(--y)':'var(--r)';
+function pintar(){if(campo){$('balas').textContent=recargando?'…':cargas[arma.id]+'/'+arma.balas;return}$('hpY').textContent=hp;$('uY').style.width=hp+'%';$('uY').style.background=hp>50?'var(--g)':hp>25?'var(--y)':'var(--r)';
   if(!solo){$('hpR').textContent=hpR;$('uR').style.width=hpR+'%'}$('balas').textContent=recargando?'…':cargas[arma.id]+'/'+arma.balas}
 function reinicio(){hp=MAX;hpR=MAX;ARMAS.forEach(a=>cargas[a.id]=a.balas);vivo=true;recargando=false;cambiando=false;pararAuto();$('arma').classList.remove('baja');$('fin').style.display='none';pintar()}
 function final(gane){$('finTit').textContent=gane?'¡GANASTE!':'TE BAJARON';$('finTit').style.color=gane?'var(--g)':'var(--r)';
   $('marcador').textContent=miNombre+' '+ganadas+' – '+perdidas+' '+rivNombre;$('fin').style.display='flex'}
-$('revancha').onclick=()=>{enviar({t:'revancha'});reinicio()};
-function salir(){try{con&&con.close();peer&&peer.destroy()}catch(e){}con=null;peer=null;const s=video.srcObject;s&&s.getTracks().forEach(t=>t.stop());video.srcObject=null;$('juego').classList.remove('on');$('menu').classList.add('on');ganadas=perdidas=aciertos=0;reinicio()}
+$('revancha').onclick=()=>{if(campo){reinicio();iniciarCampo();return}enviar({t:'revancha'});reinicio()};
+function salir(){campo=false;$('blancos').style.display='none';try{con&&con.close();peer&&peer.destroy()}catch(e){}con=null;peer=null;const s=video.srcObject;s&&s.getTracks().forEach(t=>t.stop());video.srcObject=null;$('juego').classList.remove('on');$('menu').classList.add('on');ganadas=perdidas=aciertos=0;reinicio()}
 $('salir').onclick=salir;$('finSalir').onclick=salir;
 $('verbtn').onclick=()=>{ver=!ver;$('verbtn').textContent=ver?'Ocultar IA':'Ver IA';if(!ver)cx.clearRect(0,0,cv.width,cv.height)};
 
+
+// ================= CAMPO DE TIRO =================
+const bc=$('blancos'),bx=bc.getContext('2d');
+let giroOk=false,yaw=0,pitch=0,tUlt=0,blancos=[],chispas=[],pts=0,disp=0,acer=0,combo=0,tFin=0,campoT=0,arrastre=null,ultSpawn=0;
+const DUR=60;
+$('campo').onclick=()=>{audio();nombre();solo=false;campo=true;$('revancha').textContent='Otra vez';
+  // iOS pide permiso para el giroscopio; tiene que ser dentro del toque
+  try{if(window.DeviceMotionEvent&&DeviceMotionEvent.requestPermission)DeviceMotionEvent.requestPermission().catch(()=>{})}catch(e){}
+  entrar()};
+addEventListener('devicemotion',e=>{const r=e.rotationRate;if(!campo||!r||r.beta==null)return;
+  const ahora=performance.now(),dt=tUlt?Math.min(.1,(ahora-tUlt)/1000):0;tUlt=ahora;
+  if(Math.abs(r.beta)+Math.abs(r.gamma)>0.0001)giroOk=true;
+  const a=((screen.orientation&&screen.orientation.angle)??window.orientation??0)*Math.PI/180;
+  const sx=r.beta*Math.cos(a)-r.gamma*Math.sin(a),su=r.beta*Math.sin(a)+r.gamma*Math.cos(a);
+  pitch=Math.max(-60,Math.min(60,pitch+sx*dt));yaw-=su*dt});
+addEventListener('pointermove',e=>{if(!arrastre)return;const p=ppd();yaw-=(e.clientX-arrastre.x)/p;pitch=Math.max(-60,Math.min(60,pitch+(e.clientY-arrastre.y)/p));arrastre={x:e.clientX,y:e.clientY}});
+addEventListener('pointerup',()=>arrastre=null);
+$('centrar').addEventListener('pointerdown',e=>{e.stopPropagation();yaw=0;pitch=0;blancos.forEach(b=>{b.yaw=rnd(-25,25);b.pitch=rnd(-10,14)})});
+const rnd=(a,b)=>a+Math.random()*(b-a);
+const ppd=()=>Math.min(innerWidth,innerHeight)/38*arma.zoom;
+const difAng=a=>((a%360)+540)%360-180;
+function nuevoBlanco(){const r=Math.random(),seg=(performance.now()-campoT)/1000;
+  const t=r<.5?'diana':r<.78?'placa':'botella';
+  const b={tipo:t,yaw:yaw+rnd(-32,32),pitch:rnd(-10,16),r:t==='diana'?4.2:t==='placa'?3.4:2.1,vida:rnd(7,10),t0:performance.now(),cae:0,aparece:0,
+    vel:(t==='diana'&&Math.random()<.35+seg/120)?rnd(7,14)*(Math.random()<.5?-1:1):0,base:0};
+  b.base=b.yaw;blancos.push(b)}
+function iniciarCampo(){pts=0;disp=0;acer=0;combo=0;blancos=[];chispas=[];yaw=0;pitch=0;giroOk=false;tUlt=0;
+  campoT=performance.now();tFin=campoT+DUR*1000;ultSpawn=0;for(let i=0;i<3;i++)nuevoBlanco();
+  $('nomY').textContent='Tiempo';$('nomR').textContent='Puntos';$('uR').style.width='0%';$('hpR').textContent='0';
+  estado('Mueve el celular para apuntar (o arrastra el dedo) · 60 segundos');setTimeout(()=>{if(campo&&!giroOk)estado('Arrastra el dedo para apuntar y dispara con FUEGO')},2500);
+  pintar();requestAnimationFrame(cuadro)}
+function tiroCampo(){disp++;const p=ppd(),tol=arma.margen?1.4:0;let mejor=null,md=1e9;
+  for(const b of blancos){if(b.cae)continue;const dx=difAng(b.yaw-yaw),dy=b.pitch-pitch,d=Math.hypot(dx,dy);if(d<=b.r+tol&&d<md){md=d;mejor=b}}
+  if(!mejor){combo=0;return}
+  acer++;combo=Math.min(5,combo+1);mejor.cae=performance.now();
+  let base,txt,cab=false;
+  if(mejor.tipo==='diana'){const f=md/mejor.r;base=f<.22?50:f<.5?30:f<.78?20:10;cab=base===50;txt=cab?'¡CENTRO!':''}
+  else if(mejor.tipo==='placa'){base=25;txt='¡CLANG!'}else{base=60;txt='¡BOTELLA!';cab=true}
+  if(mejor.vel)base*=2;
+  const g=base*combo;pts+=g;sAcierto(cab);
+  if(mejor.tipo==='placa'){tono(1900,.5,.18,'sine');tono(2600,.35,.1,'sine')}if(mejor.tipo==='botella')ruido(.35,.6,5000,'highpass');
+  anim($('hitmark'),[{opacity:1,transform:'scale(1.3)'},{opacity:0,transform:'scale(1)'}],300);
+  popup((txt?txt+' ':'')+'+'+g+(combo>1?' ×'+combo:''),cab);
+  const c=proy(mejor),col=mejor.tipo==='botella'?'#3fae5a':mejor.tipo==='placa'?'#c9ced3':'#e8452c';
+  for(let i=0;i<18;i++)chispas.push({x:c[0],y:c[1],vx:rnd(-260,260),vy:rnd(-320,80),t:performance.now(),col:i%3?col:'#fff6c0'});
+  $('hpR').textContent=pts}
+function proy(b){const p=ppd();return[innerWidth/2+difAng(b.yaw-yaw)*p,innerHeight/2-(b.pitch-pitch)*p,b.r*p]}
+function cuadro(ahora){if(!campo||!$('juego').classList.contains('on'))return;
+  const dpr=devicePixelRatio||1,W=innerWidth,H=innerHeight;if(bc.width!==W*dpr||bc.height!==H*dpr){bc.width=W*dpr;bc.height=H*dpr}
+  bx.setTransform(dpr,0,0,dpr,0,0);bx.clearRect(0,0,W,H);
+  const p=ppd();
+  if(!video.srcObject){// sin cámara: dibuja un campo
+    const hy=H/2+pitch*p;const g=bx.createLinearGradient(0,0,0,hy);g.addColorStop(0,'#5d9bd6');g.addColorStop(1,'#cfe3f2');bx.fillStyle=g;bx.fillRect(0,0,W,hy);
+    bx.fillStyle='#8a6a3f';bx.fillRect(0,hy,W,H-hy);bx.strokeStyle='#6f552f';bx.lineWidth=2;
+    for(let i=-20;i<=20;i++){const x=W/2+difAng(i*15-yaw)*p;bx.beginPath();bx.moveTo(x,hy);bx.lineTo(W/2+(x-W/2)*4,H);bx.stroke()}}
+  const resta=Math.max(0,(tFin-ahora)/1000);$('hpY').textContent=Math.ceil(resta);$('uY').style.width=(resta/DUR*100)+'%';$('uY').style.background=resta>15?'var(--g)':resta>5?'var(--y)':'var(--r)';
+  // aparecer blancos
+  const seg=(ahora-campoT)/1000,quiero=3+Math.floor(seg/20);
+  if(blancos.filter(b=>!b.cae).length<quiero&&ahora-ultSpawn>500){nuevoBlanco();ultSpawn=ahora}
+  for(const b of blancos){const edad=(ahora-b.t0)/1000;
+    if(b.vel&&!b.cae)b.yaw=b.base+Math.sin(edad*b.vel/12)*12;
+    if(!b.cae&&edad>b.vida)b.cae=-ahora;// se va sin acierto
+    const[x,y,rr]=proy(b);let esc=Math.min(1,edad*4),alfa=1,giro=0,caida=0;
+    if(b.cae>0){const t=(ahora-b.cae)/1000;giro=t*5;caida=t*t*900;alfa=Math.max(0,1-t*1.6)}
+    if(b.cae<0){const t=(ahora+b.cae)/1000;esc=Math.max(0,1-t*3);alfa=esc}
+    if(x<-rr*2||x>W+rr*2||y<-rr*3||y>H+rr*3)continue;
+    bx.save();bx.globalAlpha=alfa;bx.translate(x,y+caida);bx.rotate(b.tipo==='placa'?0:giro*.3);bx.scale(esc,b.tipo==='placa'&&b.cae>0?Math.max(.05,Math.cos(giro)):esc);dibBlanco(b,rr);bx.restore()}
+  blancos=blancos.filter(b=>!b.cae||(b.cae>0?ahora-b.cae<700:ahora+b.cae<400));
+  // chispas
+  for(const c of chispas){const t=(ahora-c.t)/1000;bx.globalAlpha=Math.max(0,1-t*1.5);bx.fillStyle=c.col;bx.fillRect(c.x+c.vx*t-3,c.y+c.vy*t+600*t*t-3,6,6)}bx.globalAlpha=1;
+  chispas=chispas.filter(c=>ahora-c.t<700);
+  // flechas hacia blancos fuera de pantalla
+  for(const b of blancos){if(b.cae)continue;const[x,y]=proy(b);if(x>0&&x<W&&y>0&&y<H)continue;
+    const ang=Math.atan2(y-H/2,x-W/2),m=34,ex=Math.max(m,Math.min(W-m,W/2+Math.cos(ang)*W)),ey=Math.max(m+70,Math.min(H-m-120,H/2+Math.sin(ang)*H));
+    bx.save();bx.translate(ex,ey);bx.rotate(ang);bx.fillStyle=b.tipo==='botella'?'#3fae5a':'#ffd23b';bx.globalAlpha=.9;bx.beginPath();bx.moveTo(16,0);bx.lineTo(-10,-11);bx.lineTo(-4,0);bx.lineTo(-10,11);bx.closePath();bx.fill();bx.restore()}
+  if(ahora>=tFin){terminarCampo();return}
+  requestAnimationFrame(cuadro)}
+function dibBlanco(b,r){bx.lineWidth=Math.max(1,r*.05);
+  if(b.tipo==='diana'){bx.fillStyle='#6b4a2b';bx.fillRect(-r*.08,r*.9,r*.16,r*1.8);bx.fillRect(-r*.6,r*2.6,r*1.2,r*.12);
+    const c=['#fff','#e8452c','#fff','#e8452c','#ffd23b'];for(let i=0;i<5;i++){bx.beginPath();bx.arc(0,0,r*(1-i*.2),0,7);bx.fillStyle=c[i];bx.fill();bx.strokeStyle='#222';bx.stroke()}
+    if(b.vel){bx.fillStyle='#000a';bx.font=`700 ${Math.max(11,r*.32)}px Rajdhani`;bx.textAlign='center';bx.fillText('×2',0,-r*1.12)}}
+  else if(b.tipo==='placa'){bx.strokeStyle='#444';bx.lineWidth=Math.max(1,r*.06);bx.beginPath();bx.moveTo(-r*.5,-r*.85);bx.lineTo(-r*.3,-r*2.6);bx.moveTo(r*.5,-r*.85);bx.lineTo(r*.3,-r*2.6);bx.stroke();
+    const g=bx.createRadialGradient(-r*.3,-r*.3,r*.1,0,0,r);g.addColorStop(0,'#f2f4f6');g.addColorStop(1,'#7d858c');bx.fillStyle=g;bx.beginPath();bx.arc(0,0,r,0,7);bx.fill();bx.strokeStyle='#4b5157';bx.lineWidth=Math.max(1,r*.06);bx.stroke()}
+  else{bx.fillStyle='#8b5a2b';bx.fillRect(-r*1.1,r*1.1,r*2.2,r*1.3);bx.strokeStyle='#5c3a1a';bx.strokeRect(-r*1.1,r*1.1,r*2.2,r*1.3);
+    bx.fillStyle='rgba(46,140,70,.92)';bx.beginPath();bx.moveTo(-r*.55,r*1.1);bx.lineTo(-r*.55,-r*.2);bx.quadraticCurveTo(-r*.55,-r*.6,-r*.2,-r*.8);bx.lineTo(-r*.2,-r*1.3);bx.lineTo(r*.2,-r*1.3);bx.lineTo(r*.2,-r*.8);bx.quadraticCurveTo(r*.55,-r*.6,r*.55,-r*.2);bx.lineTo(r*.55,r*1.1);bx.closePath();bx.fill();
+    bx.fillStyle='rgba(255,255,255,.5)';bx.fillRect(-r*.4,-r*.2,r*.12,r*1.1);bx.fillStyle='#f3e7c9';bx.fillRect(-r*.55,r*.1,r*1.1,r*.45)}}
+function terminarCampo(){pararAuto();vivo=false;let rec=0;try{rec=+localStorage.getItem('dueloRecord')||0}catch(e){}
+  const nuevo=pts>rec;if(nuevo)try{localStorage.setItem('dueloRecord',pts)}catch(e){}
+  $('finTit').textContent=nuevo?'¡NUEVO RÉCORD!':'¡TIEMPO!';$('finTit').style.color=nuevo?'var(--y)':'var(--g)';
+  $('marcador').textContent=pts+' puntos · '+acer+'/'+disp+' aciertos ('+(disp?Math.round(acer/disp*100):0)+'%) · récord '+Math.max(rec,pts);
+  $('fin').style.display='flex';tono(523,.15,.2,'triangle');setTimeout(()=>tono(784,.3,.2,'triangle'),160)}
+// ================= FIN CAMPO =================
 async function entrar(){
   $('menu').classList.remove('on');$('juego').classList.add('on');$('cargando').style.display='flex';reinicio();
+  const esCampo=campo;$('blancos').style.display=esCampo?'block':'none';$('centrar').style.display=esCampo?'block':'none';$('verbtn').style.display=esCampo?'none':'block';
   try{
     const s=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720}},audio:false});
     video.srcObject=s;await video.play();
-  }catch(e){$('carTxt').textContent='No pude abrir la cámara. Dale permiso en Ajustes > Safari > Cámara y recarga.';return}
+  }catch(e){if(!esCampo){$('carTxt').textContent='No pude abrir la cámara. Dale permiso en Ajustes > Safari > Cámara y recarga.';return}}
+  if(esCampo){$('cargando').style.display='none';iniciarCampo();return}
   if(!modelo){$('carTxt').textContent='Cargando la IA que detecta personas (solo la primera vez tarda)…';
     try{modelo=await cocoSsd.load({base:'lite_mobilenet_v2'})}catch(e){$('carTxt').textContent='No se pudo cargar la IA. Revisa tu conexión y recarga.';return}}
   $('cargando').style.display='none';bucle();
@@ -208,7 +306,7 @@ function impacto(){const W=innerWidth/2,H=innerHeight/2;let mejor=null;
   for(const d of dets){let[x,y,w,h]=aPantalla(d.bbox);const mg=arma.margen;x-=w*mg;w*=1+2*mg;if(W>=x&&W<=x+w&&H>=y&&H<=y+h){const cab=H<=y+h*zonaCabeza(d)&&W>=x+w*.2&&W<=x+w*.8;if(!mejor||cab)mejor={cab}}}
   return mejor}
 
-function disparar(){audio();if(!vivo||!video.srcObject||recargando||cambiando)return;
+function disparar(){audio();if(!vivo||(!video.srcObject&&!campo)||recargando||cambiando)return;
   const ahora=performance.now();if(ahora-ultimo<arma.cadencia)return;ultimo=ahora;
   if(cargas[arma.id]<=0){sVacio();estado('¡Sin balas! Recarga');return}
   cargas[arma.id]--;sDisparo();vibrar(arma.id==='fusil'?15:40);
@@ -217,6 +315,7 @@ function disparar(){audio();if(!vivo||!video.srcObject||recargando||cambiando)re
   anim($('arma'),[{transform:'translate(0,0) rotate(0)'},{transform:`translate(${4*k}%,${5*k}%) rotate(${-4*k}deg)`},{transform:'translate(0,0) rotate(0)'}],arma.id==='fusil'?100:260);
   if(arma.zoom>1)anim($('flash'),[{opacity:.6},{opacity:0}],120);
   anim($('vista'),[{transform:`scale(${arma.zoom}) translate(0,0)`},{transform:`scale(${arma.zoom}) translate(${k}px,${-3*k}px)`},{transform:`scale(${arma.zoom}) translate(0,0)`}],120);
+  if(campo){tiroCampo();if(cargas[arma.id]===0){pararAuto();setTimeout(recargar,250)}pintar();return}
   const h=impacto();
   if(h){const d=h.cab?arma.cabeza:arma.cuerpo;sAcierto(h.cab);anim($('hitmark'),[{opacity:1,transform:'scale(1.3)'},{opacity:0,transform:'scale(1)'}],300);
     $('mira').classList.add('hit');setTimeout(()=>$('mira').classList.remove('hit'),120);
@@ -245,7 +344,7 @@ $('fuego').addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagati
 addEventListener('pointerup',pararAuto);addEventListener('pointercancel',pararAuto);
 $('recarga').onclick=recargar;
 // tocar la pantalla (fuera de botones) también dispara
-$('juego').addEventListener('pointerdown',e=>{if(e.target.closest('button,#fin'))return;apretar()});
+$('juego').addEventListener('pointerdown',e=>{if(e.target.closest('button,#fin'))return;if(campo&&!giroOk){arrastre={x:e.clientX,y:e.clientY};return}apretar()});
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&ac)ac.suspend()});
 }
 </script>
